@@ -14,6 +14,7 @@ from napari_sam4is._utils import (
     mask_to_rings,
     polygon_to_rings,
     rings_to_polygon,
+    simplify_ring,
 )
 
 # napari's own canonical example, from
@@ -182,6 +183,42 @@ class TestLabel2Polygon:
         polygons = label2polygon(mask)
         assert len(polygons) == 1
         assert len(polygon_to_rings(polygons[0])) == 1
+
+
+class TestSimplification:
+    def test_fewer_vertices_than_raw_contour(self):
+        mask = donut_mask((400, 400), outer=150, inner=60, center=(200, 200))
+        raw = label2polygon(mask, tolerance=0)[0]
+        simple = label2polygon(mask)[0]
+        assert len(simple) < len(raw) / 2
+
+    def test_shape_is_preserved(self):
+        mask = donut_mask((400, 400), outer=150, inner=60, center=(200, 200))
+        canvas = rasterize(label2polygon(mask)[0])[:400, :400]
+        canvas = np.pad(
+            canvas,
+            ((0, 400 - canvas.shape[0]), (0, 400 - canvas.shape[1])),
+        )
+        union = np.logical_or(canvas, mask).sum()
+        assert np.logical_and(canvas, mask).sum() / union > 0.97
+
+    def test_hole_stays_open(self):
+        mask = donut_mask((400, 400), outer=150, inner=60, center=(200, 200))
+        canvas = rasterize(label2polygon(mask)[0])
+        assert canvas[200, 200] == 0
+        assert canvas[200, 200 + 100] == 1
+
+    def test_zero_tolerance_keeps_every_vertex(self):
+        ring = np.array([[0, 0], [0, 5], [0, 10], [10, 10], [10, 0]], float)
+        assert len(simplify_ring(ring, 0)) == 5
+
+    def test_collinear_vertices_are_dropped(self):
+        ring = np.array([[0, 0], [0, 5], [0, 10], [10, 10], [10, 0]], float)
+        assert len(simplify_ring(ring, 1.0)) == 4
+
+    def test_tiny_ring_is_never_collapsed(self):
+        ring = np.array([[0, 0], [0, 1], [1, 0]], float)
+        assert len(simplify_ring(ring, 5.0)) == 3
 
 
 class TestCocoRoundTrip:

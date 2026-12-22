@@ -6,7 +6,11 @@ import urllib
 import numpy as np
 from skimage.color import gray2rgb, rgba2rgb
 from skimage.draw import polygon2mask
-from skimage.measure import find_contours, points_in_poly
+from skimage.measure import (
+    approximate_polygon,
+    find_contours,
+    points_in_poly,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -375,15 +379,45 @@ def merge_rings_to_polygon(rings):
     return concatenate_rings(chain) if chain else None
 
 
-def label2polygon(label):
+# Douglas-Peucker tolerance (pixels) for contours turned into polygons.
+CONTOUR_TOLERANCE = 1.0
+
+
+def simplify_ring(ring, tolerance=CONTOUR_TOLERANCE):
+    """Drop vertices of an open ring that lie within ``tolerance`` px.
+
+    Contours traced from a mask carry a vertex at every pixel step, which
+    makes a large annotation cost tens of thousands of vertices to
+    triangulate and draw. Douglas-Peucker removes the collinear and
+    staircase vertices while keeping the outline within ``tolerance``.
+    A ring that would collapse below a triangle is returned unchanged.
+
+    Args:
+        ring (np.ndarray): (N, 2) open ring
+        tolerance (float): maximum deviation in pixels; 0 disables
+
+    :return: (M, 2) open ring with M <= N
+    """
+    ring = _open_ring(ring)
+    if tolerance <= 0 or len(ring) <= 3:
+        return ring
+    closed = np.vstack([ring, ring[:1]])
+    simplified = approximate_polygon(closed, tolerance)[:-1]
+    return simplified if len(simplified) >= 3 else ring
+
+
+def label2polygon(label, tolerance=CONTOUR_TOLERANCE):
     """Convert label to polygon
 
     The mask becomes a single polygon in napari's concatenated-ring
     form, so holes and disconnected components are preserved without
-    changing the one-mask-one-annotation model.
+    changing the one-mask-one-annotation model. Rings are simplified
+    with :func:`simplify_ring` to keep the vertex count down.
 
     Args:
         label (np.ndarray): label image
+        tolerance (float): simplification tolerance in pixels; 0 keeps
+            every contour vertex
 
     :return: polygons
     """
@@ -392,7 +426,11 @@ def label2polygon(label):
         try:
             chain.extend(
                 normalize_ring_group(
-                    np.round(outer), [np.round(hole) for hole in holes]
+                    np.round(simplify_ring(outer, tolerance)),
+                    [
+                        np.round(simplify_ring(hole, tolerance))
+                        for hole in holes
+                    ],
                 )
             )
         except ValueError:
