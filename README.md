@@ -28,9 +28,9 @@ https://napari.org/stable/plugins/index.html
 
 ## Installation
 
-**Requirements**: Python 3.10-3.13, napari 0.6.0+
+**Requirements**: Python 3.10-3.13, napari 0.7.0+
 
-> **Upgrading from 1.1.0 or earlier**: napari 0.6.0 is now the minimum, up from 0.4.19. Earlier versions cannot display a polygon with holes, so an annotation saved with one would be drawn as solid. Update napari first if pip reports a conflict.
+> **Upgrading from 1.2.0 or earlier**: napari 0.7.0 is now the minimum. In 0.6.x, dragging or inserting a vertex of an annotation could raise `IndexError: index N is out of bounds for axis 0 with size N` and break drawing. Update napari first if pip reports a conflict. If you use the napari bundled app, install a newer bundle.
 
 ### Step 1: Install napari-SAM4IS
 
