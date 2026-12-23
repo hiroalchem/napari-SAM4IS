@@ -380,7 +380,7 @@ def merge_rings_to_polygon(rings):
 
 
 # Douglas-Peucker tolerance (pixels) for contours turned into polygons.
-CONTOUR_TOLERANCE = 1.0
+CONTOUR_TOLERANCE = 0.5
 
 
 def simplify_ring(ring, tolerance=CONTOUR_TOLERANCE):
@@ -414,6 +414,10 @@ def label2polygon(label, tolerance=CONTOUR_TOLERANCE):
     changing the one-mask-one-annotation model. Rings are simplified
     with :func:`simplify_ring` to keep the vertex count down.
 
+    Contours run half a pixel outside the mask's pixel centres. The
+    coordinates are kept as they are: rounding them to integers would
+    push the outline outwards and noticeably enlarge small objects.
+
     Args:
         label (np.ndarray): label image
         tolerance (float): simplification tolerance in pixels; 0 keeps
@@ -426,11 +430,8 @@ def label2polygon(label, tolerance=CONTOUR_TOLERANCE):
         try:
             chain.extend(
                 normalize_ring_group(
-                    np.round(simplify_ring(outer, tolerance)),
-                    [
-                        np.round(simplify_ring(hole, tolerance))
-                        for hole in holes
-                    ],
+                    simplify_ring(outer, tolerance),
+                    [simplify_ring(hole, tolerance) for hole in holes],
                 )
             )
         except ValueError:
