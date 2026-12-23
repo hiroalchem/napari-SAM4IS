@@ -4,7 +4,7 @@ import json
 
 import numpy as np
 import pytest
-from skimage.draw import disk
+from skimage.draw import disk, polygon2mask
 
 from napari_sam4is._utils import (
     _signed_area,
@@ -14,6 +14,7 @@ from napari_sam4is._utils import (
     mask_to_rings,
     polygon_to_rings,
     rings_to_polygon,
+    simplify_ring,
 )
 
 # napari's own canonical example, from
@@ -182,6 +183,63 @@ class TestLabel2Polygon:
         polygons = label2polygon(mask)
         assert len(polygons) == 1
         assert len(polygon_to_rings(polygons[0])) == 1
+
+
+class TestSimplification:
+    def test_fewer_vertices_than_raw_contour(self):
+        mask = donut_mask((400, 400), outer=150, inner=60, center=(200, 200))
+        raw = label2polygon(mask, tolerance=0)[0]
+        simple = label2polygon(mask)[0]
+        assert len(simple) < len(raw) / 2
+
+    def test_shape_is_preserved(self):
+        mask = donut_mask((400, 400), outer=150, inner=60, center=(200, 200))
+        canvas = rasterize(label2polygon(mask)[0])[:400, :400]
+        canvas = np.pad(
+            canvas,
+            ((0, 400 - canvas.shape[0]), (0, 400 - canvas.shape[1])),
+        )
+        union = np.logical_or(canvas, mask).sum()
+        assert np.logical_and(canvas, mask).sum() / union > 0.98
+
+    def test_hole_stays_open(self):
+        mask = donut_mask((400, 400), outer=150, inner=60, center=(200, 200))
+        canvas = rasterize(label2polygon(mask)[0])
+        assert canvas[200, 200] == 0
+        assert canvas[200, 200 + 100] == 1
+
+    @pytest.mark.parametrize("radius", [1, 2.5, 4, 6, 10])
+    def test_small_objects_keep_their_size(self, radius):
+        """Rounding the contour used to enlarge these by up to 40%."""
+        mask = np.zeros((40, 40), np.uint8)
+        mask[disk((20, 20), radius)] = 1
+        painted = polygon2mask(mask.shape, label2polygon(mask)[0])
+        union = np.logical_or(painted, mask).sum()
+        assert np.logical_and(painted, mask).sum() / union > 0.95
+
+    def test_thin_and_single_pixel_masks_survive(self):
+        for pixels in ([(5, 5)], [(5, c) for c in range(2, 18)]):
+            mask = np.zeros((20, 20), np.uint8)
+            mask[tuple(np.transpose(pixels))] = 1
+            painted = polygon2mask(mask.shape, label2polygon(mask)[0])
+            np.testing.assert_array_equal(painted, mask > 0)
+
+    def test_zero_tolerance_reproduces_the_mask(self):
+        mask = donut_mask()
+        painted = polygon2mask(mask.shape, label2polygon(mask, tolerance=0)[0])
+        np.testing.assert_array_equal(painted, mask > 0)
+
+    def test_zero_tolerance_keeps_every_vertex(self):
+        ring = np.array([[0, 0], [0, 5], [0, 10], [10, 10], [10, 0]], float)
+        assert len(simplify_ring(ring, 0)) == 5
+
+    def test_collinear_vertices_are_dropped(self):
+        ring = np.array([[0, 0], [0, 5], [0, 10], [10, 10], [10, 0]], float)
+        assert len(simplify_ring(ring, 1.0)) == 4
+
+    def test_tiny_ring_is_never_collapsed(self):
+        ring = np.array([[0, 0], [0, 1], [1, 0]], float)
+        assert len(simplify_ring(ring, 5.0)) == 3
 
 
 class TestCocoRoundTrip:
