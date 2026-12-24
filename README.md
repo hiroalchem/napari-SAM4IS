@@ -28,9 +28,9 @@ https://napari.org/stable/plugins/index.html
 
 ## Installation
 
-**Requirements**: Python 3.10-3.13, napari 0.6.0+
+**Requirements**: Python 3.10-3.13, napari 0.7.0+
 
-> **Upgrading from 1.1.0 or earlier**: napari 0.6.0 is now the minimum, up from 0.4.19. Earlier versions cannot display a polygon with holes, so an annotation saved with one would be drawn as solid. Update napari first if pip reports a conflict.
+> **Upgrading from 1.2.0 or earlier**: napari 0.7.0 is now the minimum. In 0.6.x, dragging or inserting a vertex of an annotation could raise `IndexError: index N is out of bounds for axis 0 with size N` and break drawing. Update napari first if pip reports a conflict. If you use the napari bundled app, install a newer bundle.
 
 ### Step 1: Install napari-SAM4IS
 
@@ -187,6 +187,16 @@ Any shape fully contained in another becomes a hole; a shape nested inside a hol
 **Editing a merged shape**: each ring is closed by repeating its first vertex, so those vertices appear twice and napari makes both copies clickable. Moving or deleting just one copy leaves a shape that still *looks* right but can no longer be split cleanly. Prefer **U** → edit → **H**, or **E** to redraw in SAM-Predict. If it does happen, **U** falls back to recovering the rings from the rendered shape, with coordinates rounded to pixels.
 
 **Downstream compatibility**: `pycocotools` and OpenCV (`cv2.fillPoly`) both rasterize this form correctly — verified against a reference donut mask. **Shapely does not**: `shapely.geometry.Polygon()` reports the ring as self-intersecting, and the usual `buffer(0)` repair silently fills the hole in. If your pipeline loads COCO polygons through Shapely, convert the rings explicitly with `Polygon(shell, holes)` instead.
+
+### Hiding Individual Annotation Outlines
+You can hide the outlines of selected annotations only, for example when overlapping annotations make the image hard to see.
+
+1. Select the annotations to hide in the output Shapes layer (shift+click to select several).
+2. Press **Alt+H** or click **Hide/Show Selected (Alt+H)** to hide their outlines.
+3. Select hidden annotations and press **Alt+H** again to show them. If the selection mixes hidden and visible annotations, all of them are hidden.
+4. Press **Alt+Shift+H** or click **Show All (Alt+Shift+H)** to show every hidden outline again. The button shows how many outlines are hidden.
+
+Hiding only changes the display. The shape, class and attributes of the annotation are unchanged, and hidden annotations are still saved. The hidden state itself is not saved, so all outlines are visible after reloading. Changing **Accepted edge color** in **Display Settings** also shows all outlines again.
 
 ### Annotation Attributes
 Each annotation can have additional attributes to support quality control workflows.

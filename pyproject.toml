@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "napari-SAM4IS"
-version = "1.2.0"
+version = "1.3.0"
 description = "Create annotations for instance segmentation using Segment Anything models"
 readme = "README.md"
 license = "Apache-2.0"
@@ -33,8 +33,9 @@ dependencies = [
     "torch>=2.0.0",
     "torchvision>=0.15.0",
     "scikit-image>=0.21.0",
-    # 0.6.0 added Shapes support for polygons with holes (napari/napari#6654)
-    "napari>=0.6.0",
+    # 0.7.0 fixed a Shapes mesh bug that raised IndexError while drawing
+    # after a vertex was dragged or inserted (napari/napari#8543)
+    "napari>=0.7.0",
     "requests>=2.31.0",
     "urllib3>=2.0.0",
     "Pillow>=10.0.0",
