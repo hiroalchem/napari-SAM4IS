@@ -110,54 +110,46 @@ jobs:
           name: built-packages
           path: dist/
 
-      - name: Extract tag name
-        id: tag
-        run: echo "tag=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
-
-      - name: Generate changelog
-        id: changelog
+      - name: Generate release notes
         run: |
-          # Extract version from tag (remove 'v' prefix)
-          VERSION=${GITHUB_REF#refs/tags/v}
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
+          # Remove the 'v' prefix from the tag
+          VERSION=${GITHUB_REF_NAME#v}
 
           # Create a simple changelog from commits since last tag
           LAST_TAG=$(git tag --sort=-version:refname | head -n 2 | tail -n 1 2>/dev/null || echo "")
-          if [ -n "$LAST_TAG" ] && [ "$LAST_TAG" != "${GITHUB_REF#refs/tags/}" ]; then
-            CHANGELOG=$(git log --pretty=format:"- %s" $LAST_TAG..HEAD)
+          if [ -n "$LAST_TAG" ] && [ "$LAST_TAG" != "$GITHUB_REF_NAME" ]; then
+            CHANGELOG=$(git log --pretty=format:"- %s" "$LAST_TAG..HEAD")
           else
             # First release - show recent commits
             CHANGELOG=$(git log --pretty=format:"- %s" --max-count=10)
           fi
 
-          # Save changelog to output
+          # Write to a file: pasting the notes into a later shell command
+          # would execute any backticks or $() in them
           {
-            echo "changelog<<EOF"
-            echo "## Changes in ${GITHUB_REF#refs/tags/}"
+            echo "## Changes in $GITHUB_REF_NAME"
             echo ""
-            echo "$CHANGELOG"
+            printf '%s\n' "$CHANGELOG"
             echo ""
             echo "## Installation"
             echo ""
-            echo "\`\`\`bash"
+            echo '```bash'
             echo "pip install napari-SAM4IS==$VERSION"
-            echo "\`\`\`"
+            echo '```'
             echo ""
             echo "**Note:** This package requires segment-anything to be installed separately:"
-            echo "\`\`\`bash"
+            echo '```bash'
             echo "pip install git+https://github.com/facebookresearch/segment-anything.git"
-            echo "\`\`\`"
-            echo "EOF"
-          } >> $GITHUB_OUTPUT
+            echo '```'
+          } > release-notes.md
 
       - name: Create GitHub Release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG_NAME=${GITHUB_REF#refs/tags/}
-          gh release create "$TAG_NAME" \
-            --title "Release $TAG_NAME" \
-            --notes "${{ steps.changelog.outputs.changelog }}" \
+          gh release create "$GITHUB_REF_NAME" \
+            --title "Release $GITHUB_REF_NAME" \
+            --notes-file release-notes.md \
             dist/*
 
   publish-pypi:
